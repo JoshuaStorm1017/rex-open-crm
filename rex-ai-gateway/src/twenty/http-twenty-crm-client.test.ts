@@ -572,6 +572,34 @@ describe('createHttpTwentyCrmClient', () => {
     ]);
   });
 
+  it('deletes the task link before the task', async () => {
+    const twenty = await startFakeTwenty((captured, response) => {
+      if (captured.method === 'GET') {
+        sendJson(response, 200, {
+          data: { taskTargets: [{ id: 'taskTarget_row' }] },
+        });
+        return;
+      }
+
+      sendJson(response, 200, {
+        data: { deleteTaskTarget: { id: 'taskTarget_row' } },
+      });
+    });
+    const client = createClient({ apiUrl: twenty.url, style: 'rest' });
+
+    await client.deleteRecord({
+      workspaceId: 'ws_demo',
+      objectName: 'task',
+      id: 'task_row',
+    });
+
+    expect(twenty.captured.map((request) => request.url)).toEqual([
+      '/rest/taskTargets?filter=taskId%5Beq%5D%3A%22task_row%22&limit=50',
+      '/rest/taskTargets/taskTarget_row?soft_delete=true',
+      '/rest/tasks/task_row?soft_delete=true',
+    ]);
+  });
+
   it('still deletes the note when the link query is rejected', async () => {
     const twenty = await startFakeTwenty((captured, response) => {
       if (captured.method === 'GET') {

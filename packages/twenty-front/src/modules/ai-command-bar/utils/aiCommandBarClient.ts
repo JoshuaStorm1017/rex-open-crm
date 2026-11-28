@@ -77,6 +77,20 @@ export type AiAnswerRecord = {
   detail?: string;
 };
 
+export type AiBriefHealth = {
+  score: number;
+  label: 'Hot' | 'Warm' | 'Cold';
+  reasons: string[];
+};
+
+export type AiBrief = {
+  headline: string;
+  health?: AiBriefHealth;
+  snapshot: string[];
+  highlights: string[];
+  nextActions: string[];
+};
+
 export type AiFailedRead = {
   tool: string;
   message: string;
@@ -90,6 +104,7 @@ export type AiAnswer = {
   summary: string;
   records: AiAnswerRecord[];
   failedReads?: AiFailedRead[];
+  brief?: AiBrief;
 };
 
 export type AiSkillParameterControl =
@@ -1051,12 +1066,69 @@ const readAnswer = (value: unknown): AiAnswer | undefined => {
     });
   }
 
+  const brief = readBrief(value.brief);
+
   return {
     summary: value.summary,
     records,
+    ...(brief ? { brief } : {}),
     ...(Array.isArray(value.failedReads)
       ? { failedReads: readFailedReads(value.failedReads) }
       : {}),
+  };
+};
+
+const readBrief = (value: unknown): AiBrief | undefined => {
+  if (!isPlainObject(value) || typeof value.headline !== 'string') {
+    return undefined;
+  }
+
+  if (
+    !Array.isArray(value.snapshot) ||
+    !Array.isArray(value.highlights) ||
+    !Array.isArray(value.nextActions)
+  ) {
+    return undefined;
+  }
+
+  const snapshot = value.snapshot.filter(
+    (line): line is string => typeof line === 'string',
+  );
+  const highlights = value.highlights.filter(
+    (line): line is string => typeof line === 'string',
+  );
+  const nextActions = value.nextActions.filter(
+    (line): line is string => typeof line === 'string',
+  );
+
+  let health: AiBriefHealth | undefined;
+
+  if (isPlainObject(value.health)) {
+    const healthValue = value.health;
+
+    if (
+      typeof healthValue.score === 'number' &&
+      (healthValue.label === 'Hot' ||
+        healthValue.label === 'Warm' ||
+        healthValue.label === 'Cold') &&
+      Array.isArray(healthValue.reasons)
+    ) {
+      health = {
+        score: healthValue.score,
+        label: healthValue.label,
+        reasons: healthValue.reasons.filter(
+          (reason): reason is string => typeof reason === 'string',
+        ),
+      };
+    }
+  }
+
+  return {
+    headline: value.headline,
+    ...(health ? { health } : {}),
+    snapshot,
+    highlights,
+    nextActions,
   };
 };
 

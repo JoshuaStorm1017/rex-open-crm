@@ -27,7 +27,7 @@ export function groundModelPlan(
         );
       }
 
-      if (tool.name === 'create_note') {
+      if (tool.name === 'create_note' || tool.name === 'create_task') {
         args.targetObject = visible.objectName;
         args.targetId = visible.id;
         delete args.targetQuery;

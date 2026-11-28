@@ -38,11 +38,26 @@ export type CreateNoteInput = {
   targetQuery?: string;
 };
 
+export type CreateTaskInput = {
+  workspaceId: string;
+  title: string;
+  body?: string;
+  dueAt?: string;
+  targetObject: 'person' | 'company' | 'opportunity';
+  targetId?: string;
+  targetQuery?: string;
+};
+
 export type TwentyObjectName = 'person' | 'company' | 'opportunity';
 
 export type TimelineObjectName = 'note' | 'task' | 'timelineActivity';
 
-export type DeletableObjectName = TwentyObjectName | 'note' | 'noteTarget';
+export type DeletableObjectName =
+  | TwentyObjectName
+  | 'note'
+  | 'noteTarget'
+  | 'task'
+  | 'taskTarget';
 
 export type AddressFields = {
   addressStreet1?: string;
@@ -129,6 +144,11 @@ export type NoteLookupInput = {
   id: string;
 };
 
+export type TaskLookupInput = {
+  workspaceId: string;
+  id: string;
+};
+
 export type ArchiveRecordInput = {
   workspaceId: string;
   objectName: TwentyObjectName;
@@ -164,6 +184,7 @@ export type TwentyCrmClient = {
   createCompany: (input: CreateCompanyInput) => Promise<CreatedRecord>;
   createOpportunity: (input: CreateOpportunityInput) => Promise<CreatedRecord>;
   createNote: (input: CreateNoteInput) => Promise<CreatedRecord>;
+  createTask: (input: CreateTaskInput) => Promise<CreatedRecord>;
   searchRecords: (input: SearchRecordsInput) => Promise<CreatedRecord[]>;
   searchNotes: (input: SearchTimelineInput) => Promise<CreatedRecord[]>;
   searchTasks: (input: SearchTimelineInput) => Promise<CreatedRecord[]>;
@@ -171,6 +192,7 @@ export type TwentyCrmClient = {
   listRecent: (input: ListRecentInput) => Promise<CreatedRecord[]>;
   getRecord: (input: GetRecordInput) => Promise<CreatedRecord>;
   getNote: (input: NoteLookupInput) => Promise<CreatedRecord>;
+  getTask: (input: TaskLookupInput) => Promise<CreatedRecord>;
   updateRecord: (input: UpdateRecordInput) => Promise<CreatedRecord>;
   clearRecordField: (input: ClearRecordFieldInput) => Promise<CreatedRecord>;
   archiveRecord: (input: ArchiveRecordInput) => Promise<CreatedRecord>;

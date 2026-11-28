@@ -6,6 +6,8 @@ export const ALLOWED_TOOL_NAMES = [
   'create_company',
   'create_opportunity',
   'create_note',
+  'create_task',
+  'build_record_brief',
   'search_records',
   'search_notes',
   'search_tasks',
@@ -104,10 +106,25 @@ export type FailedRead = {
   };
 };
 
+export type PlanBriefHealth = {
+  score: number;
+  label: 'Hot' | 'Warm' | 'Cold';
+  reasons: string[];
+};
+
+export type PlanBrief = {
+  headline: string;
+  health?: PlanBriefHealth;
+  snapshot: string[];
+  highlights: string[];
+  nextActions: string[];
+};
+
 export type PlanAnswer = {
   summary: string;
   records: PlanAnswerRecord[];
   failedReads?: FailedRead[];
+  brief?: PlanBrief;
 };
 
 export type ReadEvent = {
@@ -154,7 +171,8 @@ export type CreatedToolResult = {
     | 'create_person'
     | 'create_company'
     | 'create_opportunity'
-    | 'create_note';
+    | 'create_note'
+    | 'create_task';
   status: 'created';
   record: CreatedRecord;
 };
@@ -190,7 +208,14 @@ export type ToolResult =
 export type ActEffect =
   | {
       kind: 'created';
-      objectName: 'person' | 'company' | 'opportunity' | 'note' | 'noteTarget';
+      objectName:
+        | 'person'
+        | 'company'
+        | 'opportunity'
+        | 'note'
+        | 'noteTarget'
+        | 'task'
+        | 'taskTarget';
       id: string;
       etag?: string;
     }

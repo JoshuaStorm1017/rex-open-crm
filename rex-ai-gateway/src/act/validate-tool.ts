@@ -3,6 +3,7 @@ import type {
   CreateNoteInput,
   CreateOpportunityInput,
   CreatePersonInput,
+  CreateTaskInput,
   TwentyObjectName,
 } from '../twenty/twenty-crm-client';
 import { canonicalLinkedinUrl } from '../twenty/linkedin-url';
@@ -56,6 +57,13 @@ export type ArchiveRecordToolInput = {
   useOpenRecord?: boolean;
 };
 
+type BuildRecordBriefToolInput = {
+  useOpenRecord: true;
+  objectName?: TwentyObjectName;
+  recordId?: string;
+  label?: string;
+};
+
 export type ValidatedTool =
   | { name: 'create_person'; input: Omit<CreatePersonInput, 'workspaceId'> }
   | { name: 'create_company'; input: Omit<CreateCompanyInput, 'workspaceId'> }
@@ -66,6 +74,14 @@ export type ValidatedTool =
   | {
       name: 'create_note';
       input: Omit<CreateNoteInput, 'workspaceId'> & { useOpenRecord?: boolean };
+    }
+  | {
+      name: 'create_task';
+      input: Omit<CreateTaskInput, 'workspaceId'> & { useOpenRecord?: boolean };
+    }
+  | {
+      name: 'build_record_brief';
+      input: BuildRecordBriefToolInput;
     }
   | { name: 'search_records'; input: SearchRecordsToolInput }
   | { name: 'search_notes'; input: SearchTimelineToolInput }
@@ -117,6 +133,10 @@ export function validateTool(
       return validateOpportunity(tool.args);
     case 'create_note':
       return validateNote(tool.args);
+    case 'create_task':
+      return validateTask(tool.args);
+    case 'build_record_brief':
+      return validateBuildRecordBrief(tool.args);
     case 'search_records':
       return validateSearch(tool.args);
     case 'search_notes':
@@ -809,6 +829,128 @@ function validateNote(
   };
 }
 
+function validateTask(
+  args: Record<string, unknown>,
+): ValidatedTool | ActRefusal {
+  const title = requireString(args, 'create_task', 'title');
+
+  if (typeof title !== 'string') {
+    return title;
+  }
+
+  if (title.length > 200) {
+    return refusal(
+      'invalid_request',
+      'create_task title must be at most 200 characters.',
+      { toolName: 'create_task' },
+    );
+  }
+
+  const body = optionalString(args, 'create_task', 'body');
+
+  if (isRefusal(body)) {
+    return body;
+  }
+
+  if (body && body.length > 4000) {
+    return refusal(
+      'invalid_request',
+      'create_task body must be at most 4000 characters.',
+      { toolName: 'create_task' },
+    );
+  }
+
+  const dueAt = optionalString(args, 'create_task', 'dueAt');
+
+  if (isRefusal(dueAt)) {
+    return dueAt;
+  }
+
+  if (dueAt && !/^\d{4}-\d{2}-\d{2}$/.test(dueAt)) {
+    return refusal(
+      'invalid_request',
+      'create_task dueAt must be YYYY-MM-DD.',
+      { toolName: 'create_task' },
+    );
+  }
+
+  const targetObject = requireObjectName(args, 'create_task', 'targetObject');
+
+  if (typeof targetObject !== 'string') {
+    return targetObject;
+  }
+
+  const targetId = optionalRelationId(args, 'create_task', 'targetId');
+
+  if (isRefusal(targetId)) {
+    return targetId;
+  }
+
+  const targetQuery = optionalString(args, 'create_task', 'targetQuery');
+
+  if (isRefusal(targetQuery)) {
+    return targetQuery;
+  }
+
+  const useOpenRecord = readOpenRecordFlag(args, 'create_task');
+
+  if (typeof useOpenRecord !== 'boolean') {
+    return useOpenRecord;
+  }
+
+  if (!targetId && !targetQuery && !useOpenRecord) {
+    return refusal(
+      'missing_required_fields',
+      'Refusing create_task: missing required fields: targetId.',
+      { toolName: 'create_task', missingFields: ['targetId'] },
+    );
+  }
+
+  if (targetQuery && !isSafeSearchQuery(targetQuery)) {
+    return refusal(
+      'invalid_request',
+      "create_task targetQuery must be 1–80 letters, numbers, spaces, or . @ ' + -, with no filter syntax or LIKE wildcards.",
+      { toolName: 'create_task' },
+    );
+  }
+
+  return {
+    name: 'create_task',
+    input: {
+      title,
+      ...(body ? { body } : {}),
+      ...(dueAt ? { dueAt } : {}),
+      targetObject,
+      ...(targetId && !useOpenRecord ? { targetId } : {}),
+      ...(targetQuery && !targetId && !useOpenRecord ? { targetQuery } : {}),
+      ...(useOpenRecord ? { useOpenRecord: true } : {}),
+    },
+  };
+}
+
+function validateBuildRecordBrief(
+  args: Record<string, unknown>,
+): ValidatedTool | ActRefusal {
+  const useOpenRecord = readOpenRecordFlag(args, 'build_record_brief');
+
+  if (typeof useOpenRecord !== 'boolean') {
+    return useOpenRecord;
+  }
+
+  if (!useOpenRecord) {
+    return refusal(
+      'missing_required_fields',
+      'Refusing build_record_brief: set recordRef to open on the record page.',
+      { toolName: 'build_record_brief', missingFields: ['recordRef'] },
+    );
+  }
+
+  return {
+    name: 'build_record_brief',
+    input: { useOpenRecord: true },
+  };
+}
+
 function requireNoteBody(args: Record<string, unknown>): string | ActRefusal {
   const body = readString(args, 'body');
 
@@ -1157,6 +1299,16 @@ const TOOL_ARG_KEYS: Record<AllowedToolName, readonly string[]> = {
     'targetQuery',
     'recordRef',
   ],
+  create_task: [
+    'title',
+    'body',
+    'dueAt',
+    'targetObject',
+    'targetId',
+    'targetQuery',
+    'recordRef',
+  ],
+  build_record_brief: ['recordRef'],
   search_records: ['object', 'query', 'limit'],
   search_notes: ['query', 'limit', 'recordRef'],
   search_tasks: ['query', 'limit', 'recordRef'],

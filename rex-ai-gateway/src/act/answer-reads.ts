@@ -3,6 +3,7 @@ import type {
   CreatedRecord,
   TwentyCrmClient,
 } from '../twenty/twenty-crm-client';
+import { buildRecordBrief } from './record-brief';
 import { describeTool } from './describe-tool';
 import {
   refusal,
@@ -21,7 +22,8 @@ export function isReadTool(tool: ValidatedTool): boolean {
     tool.name === 'search_records' ||
     tool.name === 'search_notes' ||
     tool.name === 'search_tasks' ||
-    tool.name === 'search_activities'
+    tool.name === 'search_activities' ||
+    tool.name === 'build_record_brief'
   );
 }
 
@@ -29,6 +31,7 @@ type SettledRead = {
   index: number;
   summary: string;
   records: PlanAnswerRecord[];
+  brief?: import('./types').PlanBrief;
   failed?: FailedRead;
   unsafe?: boolean;
 };
@@ -78,6 +81,7 @@ export async function answerReads(
 
   settled.sort((left, right) => left.index - right.index);
   const records = settled.flatMap((item) => item.records);
+  const brief = settled.find((item) => item.brief)?.brief;
   const failedReads = settled.flatMap((item) =>
     item.failed ? [item.failed] : [],
   );
@@ -85,14 +89,16 @@ export async function answerReads(
     item.failed ? `${item.summary} failed` : item.summary,
   );
   const matchLabel = `${records.length} match${records.length === 1 ? '' : 'es'}`;
-  const summary =
-    records.length === 0
+  const summary = brief
+    ? `${brief.headline}. ${brief.highlights.length} timeline item${brief.highlights.length === 1 ? '' : 's'}.${brief.health ? ` Health: ${brief.health.label} (${brief.health.score}).` : ''}`
+    : records.length === 0
       ? `${parts.join('. ')}. No matching records.`
       : `${parts.join('. ')}. ${matchLabel}.`;
 
   return {
     summary,
     records,
+    ...(brief ? { brief } : {}),
     ...(failedReads.length > 0 ? { failedReads } : {}),
   };
 }
@@ -108,6 +114,36 @@ async function settleRead(
 
   try {
     const found = await runRead(client, workspaceId, tool);
+
+    if (found === 'brief') {
+      if (
+        tool.name !== 'build_record_brief' ||
+        !tool.input.recordId ||
+        !tool.input.objectName ||
+        !tool.input.label
+      ) {
+        throw new Error('build_record_brief is missing the open record.');
+      }
+
+      const built = await buildRecordBrief(client, workspaceId, {
+        objectName: tool.input.objectName,
+        recordId: tool.input.recordId,
+        label: tool.input.label,
+      });
+      onRead?.({
+        tool: tool.name,
+        summary: built.brief.headline,
+        records: built.records,
+      });
+
+      return {
+        index,
+        summary: built.brief.headline,
+        records: built.records,
+        brief: built.brief,
+      };
+    }
+
     const records = found.map(toAnswerRecord);
     onRead?.({ tool: tool.name, summary, records });
 
@@ -195,8 +231,10 @@ async function runRead(
   client: TwentyCrmClient,
   workspaceId: string,
   tool: ValidatedTool,
-): Promise<CreatedRecord[]> {
+): Promise<CreatedRecord[] | 'brief'> {
   switch (tool.name) {
+    case 'build_record_brief':
+      return 'brief';
     case 'search_records':
       return client.searchRecords({ ...tool.input, workspaceId });
     case 'search_notes':

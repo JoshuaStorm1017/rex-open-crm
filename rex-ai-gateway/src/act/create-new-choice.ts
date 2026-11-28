@@ -56,7 +56,7 @@ export function createNewTools(choice: ChoiceDraft): ToolCall[] | undefined {
     return undefined;
   }
 
-  if (choice.kind === 'note') {
+  if (choice.kind === 'note' || choice.kind === 'task') {
     const created = recordFromQuery(choice.objectName, choice.query);
 
     if (!created) {
@@ -65,15 +65,25 @@ export function createNewTools(choice: ChoiceDraft): ToolCall[] | undefined {
 
     return [
       created,
-      {
-        name: 'create_note',
-        args: {
-          ...(choice.title ? { title: choice.title } : {}),
-          body: choice.body,
-          targetObject: choice.objectName,
-          targetId: '$0',
-        },
-      },
+      choice.kind === 'note'
+        ? {
+            name: 'create_note',
+            args: {
+              ...(choice.title ? { title: choice.title } : {}),
+              body: choice.body,
+              targetObject: choice.objectName,
+              targetId: '$0',
+            },
+          }
+        : {
+            name: 'create_task',
+            args: {
+              title: choice.title ?? choice.body,
+              ...(choice.body && choice.title ? { body: choice.body } : {}),
+              targetObject: choice.objectName,
+              targetId: '$0',
+            },
+          },
     ];
   }
 
@@ -126,6 +136,10 @@ export function createToolsForGroup(group: {
 export function createNewLabel(choice: ChoiceDraft): string {
   if (choice.kind === 'note') {
     return `Create new ${choice.objectName} “${choice.query}” and add the note`;
+  }
+
+  if (choice.kind === 'task') {
+    return `Create new ${choice.objectName} “${choice.query}” and add the task`;
   }
 
   if (choice.objectName === 'company' && choice.field === 'name' && typeof choice.value === 'string') {

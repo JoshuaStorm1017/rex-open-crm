@@ -202,8 +202,14 @@ async function readCreatedEtag(
       return note.etag;
     }
 
+    if (effect.objectName === 'task') {
+      const task = await client.getTask({ workspaceId, id: effect.id });
+      return task.etag;
+    }
+
     if (
       effect.objectName === 'noteTarget' ||
+      effect.objectName === 'taskTarget' ||
       !isWorkspaceObject(effect.objectName)
     ) {
       return effect.etag ?? 'missing';

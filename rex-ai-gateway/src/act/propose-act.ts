@@ -783,13 +783,13 @@ async function resolveNamedRecord(
   const query =
     tool.name === 'update_record' || tool.name === 'archive_record'
       ? tool.input.query
-      : tool.name === 'create_note'
+      : tool.name === 'create_note' || tool.name === 'create_task'
         ? tool.input.targetQuery
         : undefined;
   const hasId =
     tool.name === 'update_record' || tool.name === 'archive_record'
       ? Boolean(tool.input.id)
-      : tool.name === 'create_note'
+      : tool.name === 'create_note' || tool.name === 'create_task'
         ? Boolean(tool.input.targetId)
         : true;
 
@@ -798,13 +798,14 @@ async function resolveNamedRecord(
     hasId ||
     (tool.name !== 'update_record' &&
       tool.name !== 'create_note' &&
+      tool.name !== 'create_task' &&
       tool.name !== 'archive_record')
   ) {
     return tool;
   }
 
   const objectName =
-    tool.name === 'create_note'
+    tool.name === 'create_note' || tool.name === 'create_task'
       ? tool.input.targetObject
       : tool.input.objectName;
   const matches = await client.searchRecords({
@@ -827,16 +828,26 @@ async function resolveNamedRecord(
       kind:
         tool.name === 'create_note'
           ? 'note'
-          : tool.name === 'archive_record'
-            ? 'archive'
-            : 'update',
+          : tool.name === 'create_task'
+            ? 'task'
+            : tool.name === 'archive_record'
+              ? 'archive'
+              : 'update',
       objectName,
       field: tool.name === 'update_record' ? tool.input.field : '',
       value: tool.name === 'update_record' ? tool.input.value : '',
       ...(tool.name === 'create_note' && tool.input.title
         ? { title: tool.input.title }
         : {}),
-      body: tool.name === 'create_note' ? tool.input.body : '',
+      ...(tool.name === 'create_task'
+        ? { title: tool.input.title, body: tool.input.body ?? '' }
+        : {}),
+      body:
+        tool.name === 'create_note'
+          ? tool.input.body
+          : tool.name === 'create_task'
+            ? tool.input.body ?? ''
+            : '',
       query,
     };
     const createTools =
@@ -933,9 +944,11 @@ function storeChoice(
         tool:
           choice.kind === 'note'
             ? 'create_note'
-            : choice.kind === 'archive'
-              ? 'archive_record'
-              : 'update_record',
+            : choice.kind === 'task'
+              ? 'create_task'
+              : choice.kind === 'archive'
+                ? 'archive_record'
+                : 'update_record',
         summary: candidate.detail
           ? `${candidate.label} · ${candidate.detail}`
           : candidate.label,
@@ -1059,6 +1072,19 @@ function toolCallFromValidated(tool: ValidatedTool): ToolCall {
       args: {
         ...(tool.input.title ? { title: tool.input.title } : {}),
         body: tool.input.body,
+        targetObject: tool.input.targetObject,
+        targetId: tool.input.targetId,
+      },
+    };
+  }
+
+  if (tool.name === 'create_task') {
+    return {
+      name: tool.name,
+      args: {
+        title: tool.input.title,
+        ...(tool.input.body ? { body: tool.input.body } : {}),
+        ...(tool.input.dueAt ? { dueAt: tool.input.dueAt } : {}),
         targetObject: tool.input.targetObject,
         targetId: tool.input.targetId,
       },
@@ -1211,9 +1237,11 @@ function storeBatch(
       tool:
         groups[0]?.kind === 'note'
           ? 'create_note'
-          : groups[0]?.kind === 'archive'
-            ? 'archive_record'
-            : 'update_record',
+          : groups[0]?.kind === 'task'
+            ? 'create_task'
+            : groups[0]?.kind === 'archive'
+              ? 'archive_record'
+              : 'update_record',
       summary,
     });
   }

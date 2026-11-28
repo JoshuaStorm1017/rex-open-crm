@@ -41,6 +41,12 @@ const THIS_UPDATE_PATTERN =
 const THIS_NOTE_PATTERN =
   /^add (?:a )?note(?: titled (?<title>[^:]+?))?(?: to this (?<object>deal|opportunity|person|company|record))?: (?<body>.+)$/i;
 
+const THIS_TASK_PATTERN =
+  /^add (?:a )?task: (?<title>.+?)(?: due (?<due>\d{4}-\d{2}-\d{2}))?(?: on this (?<object>deal|opportunity|person|company|record))?$/i;
+
+const PREP_PATTERN =
+  /^(?:prep(?:are)? me for|brief me on) this (deal|opportunity|person|company|record)$/i;
+
 const TWO_NAMED_UPDATES_PATTERN =
   /^update (?<object1>person|company|opportunity) named (?<query1>.+?) set (?<field1>[A-Za-z][A-Za-z0-9]*) to (?<value1>.+?) and update (?<object2>person|company|opportunity) named (?<query2>.+?) set (?<field2>[A-Za-z][A-Za-z0-9]*) to (?<value2>.+)$/i;
 
@@ -227,6 +233,18 @@ async function planDeterministic(input: LlmPlanInput): Promise<LlmPlan> {
 
   if (thisNote?.groups?.body && (thisNote.groups.object || input.openRecord)) {
     return thisRecordNote(input, thisNote.groups);
+  }
+
+  const thisTask = THIS_TASK_PATTERN.exec(text);
+
+  if (thisTask?.groups?.title && (thisTask.groups.object || input.openRecord)) {
+    return thisRecordTask(input, thisTask.groups);
+  }
+
+  const prep = PREP_PATTERN.exec(text);
+
+  if (prep?.groups) {
+    return prepBrief(input, prep.groups);
   }
 
   const bulk = BULK_UPDATE_PATTERN.exec(text);
@@ -496,6 +514,51 @@ function thisRecordUpdate(
             field === 'amount'
               ? Number((groups.value ?? '').replace(/,/g, ''))
               : trimValue(groups.value ?? ''),
+          recordRef: 'open',
+        },
+      },
+    ],
+  };
+}
+
+function prepBrief(
+  input: LlmPlanInput,
+  _groups: Record<string, string | undefined>,
+): LlmPlan {
+  if (!input.openRecord) {
+    return refusal(
+      'ambiguous_intent',
+      'Open the record first, then ask to brief you on this deal, person, or company.',
+    );
+  }
+
+  return {
+    ok: true,
+    summary: 'Build a prep brief on the open record.',
+    tools: [{ name: 'build_record_brief', args: { recordRef: 'open' } }],
+  };
+}
+
+function thisRecordTask(
+  input: LlmPlanInput,
+  groups: Record<string, string | undefined>,
+): LlmPlan {
+  const objectName = openObject(groups.object ?? 'record', input.openRecord);
+
+  if (typeof objectName !== 'string') {
+    return objectName;
+  }
+
+  return {
+    ok: true,
+    summary: `Add a task to the open ${objectName}.`,
+    tools: [
+      {
+        name: 'create_task',
+        args: {
+          title: (groups.title ?? '').trim(),
+          ...(groups.due ? { dueAt: groups.due } : {}),
+          targetObject: objectName,
           recordRef: 'open',
         },
       },

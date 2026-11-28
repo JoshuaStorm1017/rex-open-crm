@@ -84,6 +84,55 @@ export function bindOpenRecord(
     };
   }
 
+  if (tool.name === 'build_record_brief' && tool.input.useOpenRecord) {
+    if (!openRecord) {
+      return refusal(
+        'ambiguous_intent',
+        'Open a record page before asking for a brief.',
+        { toolName: tool.name },
+      );
+    }
+
+    return {
+      ...tool,
+      input: {
+        useOpenRecord: true,
+        objectName: openRecord.objectName,
+        recordId: openRecord.recordId,
+        label: openRecord.label,
+      },
+    };
+  }
+
+  if (tool.name === 'create_task' && tool.input.useOpenRecord) {
+    if (!openRecord) {
+      return refusal(
+        'ambiguous_intent',
+        'This task refers to the open record, but no record is open.',
+        { toolName: tool.name },
+      );
+    }
+
+    if (tool.input.targetObject !== openRecord.objectName) {
+      return refusal(
+        'invalid_request',
+        `The open record is a ${openRecord.objectName}, not a ${tool.input.targetObject}.`,
+        { toolName: tool.name },
+      );
+    }
+
+    const { useOpenRecord: _useOpenRecord, ...input } = tool.input;
+
+    return {
+      ...tool,
+      input: {
+        ...input,
+        targetId: openRecord.recordId,
+        targetQuery: undefined,
+      },
+    };
+  }
+
   if (tool.name === 'create_note' && tool.input.useOpenRecord) {
     if (!openRecord) {
       return refusal(
