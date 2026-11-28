@@ -12,6 +12,7 @@ export function preflightRefs(tools: ValidatedTool[]): ActRefusal | undefined {
       (tool.name !== 'create_opportunity' &&
         tool.name !== 'create_person' &&
         tool.name !== 'create_note' &&
+        tool.name !== 'create_task' &&
         tool.name !== 'update_record')
     ) {
       continue;
@@ -82,6 +83,10 @@ function relationRefs(tool: ValidatedTool): string[] {
   }
 
   if (tool.name === 'create_note') {
+    return tool.input.targetId ? [tool.input.targetId] : [];
+  }
+
+  if (tool.name === 'create_task') {
     return tool.input.targetId ? [tool.input.targetId] : [];
   }
 

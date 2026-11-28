@@ -164,6 +164,39 @@ export function assertToolPermitted(
       }
 
       return undefined;
+    case 'create_task':
+      if (!audience.canCreate.has('task')) {
+        return refusal('forbidden', 'You cannot add tasks.', {
+          toolName: tool.name,
+        });
+      }
+
+      if (!audience.canRead.has(tool.input.targetObject)) {
+        return refusal(
+          'forbidden',
+          `You cannot read ${tool.input.targetObject} records, so a task cannot be linked.`,
+          { toolName: tool.name },
+        );
+      }
+
+      return undefined;
+    case 'build_record_brief':
+      if (
+        !tool.input.useOpenRecord &&
+        (!tool.input.objectName || !audience.canRead.has(tool.input.objectName))
+      ) {
+        return refusal('forbidden', 'You cannot read this record for a brief.', {
+          toolName: tool.name,
+        });
+      }
+
+      if (!audience.canReadTimeline.has('note')) {
+        return refusal('forbidden', 'You cannot read notes for a brief.', {
+          toolName: tool.name,
+        });
+      }
+
+      return undefined;
     case 'search_records':
       return audience.canRead.has(tool.input.objectName)
         ? undefined
@@ -255,7 +288,11 @@ export function assertCanUndo(
 
     if (effect.kind === 'created') {
       const permissionObject =
-        effect.objectName === 'noteTarget' ? 'note' : effect.objectName;
+        effect.objectName === 'noteTarget'
+          ? 'note'
+          : effect.objectName === 'taskTarget'
+            ? 'task'
+            : effect.objectName;
 
       if (!load.audience.canSoftDelete.has(permissionObject)) {
         return refusal(
@@ -435,12 +472,13 @@ function assertFieldWritable(
 
 function isRecordPermissionObject(
   objectName: string,
-): objectName is TwentyObjectName | 'note' {
+): objectName is TwentyObjectName | 'note' | 'task' {
   return (
     objectName === 'person' ||
     objectName === 'company' ||
     objectName === 'opportunity' ||
-    objectName === 'note'
+    objectName === 'note' ||
+    objectName === 'task'
   );
 }
 
@@ -460,9 +498,9 @@ function requireCreate(
 
 function audienceFrom(capabilities: MemberCapabilities): ToolAudience {
   const canRead = new Set<TwentyObjectName>();
-  const canCreate = new Set<TwentyObjectName | 'note'>();
-  const canUpdate = new Set<TwentyObjectName | 'note'>();
-  const canSoftDelete = new Set<TwentyObjectName | 'note'>();
+  const canCreate = new Set<TwentyObjectName | 'note' | 'task'>();
+  const canUpdate = new Set<TwentyObjectName | 'note' | 'task'>();
+  const canSoftDelete = new Set<TwentyObjectName | 'note' | 'task'>();
   const writableFields = new Map<TwentyObjectName, Set<string>>();
   const unreadableFields = new Map<TwentyObjectName, Set<string>>();
   const fieldPermissionsUnreadable = new Set<TwentyObjectName>();

@@ -97,6 +97,8 @@ Only these tools run. Anything else is refused before the client is called.
 | `create_company` | `name` | `domain` or `website`, `linkedin`, `address`, `city` |
 | `create_opportunity` | `name` | `amount`, `currencyCode` (default `USD` when amount is set), `stage` (`NEW`, `SCREENING`, `MEETING`, `PROPOSAL`, or `CUSTOMER`; default `NEW`), `companyId`, `pointOfContactId`, `closeDate` |
 | `create_note` | `body`, `targetObject` | `title`, `targetId` or `targetQuery` (`$n` may point at an earlier create or update) |
+| `create_task` | `title`, `targetObject` | `body`, `dueAt` (`YYYY-MM-DD`), `targetId` or `targetQuery` (`$n` may point at an earlier create or update). Same morph link as notes |
+| `build_record_brief` | `recordRef` (`open`) | Read-only prep brief: snapshot, timeline highlights, deal health on opportunities, suggested next actions. Answered in the bar with no Confirm |
 | `search_records` | `object` (`person`, `company`, or `opportunity`), `query` | `limit` (1–20, default 10) |
 | `search_notes` | `query` | `limit`, `recordRef` (`open`). Matches note title and `bodyV2.markdown`. Read-only. A plan that is only reads is answered in the bar, with no Confirm |
 | `search_tasks` | `query` | `limit`, `recordRef` (`open`). Matches task title and `bodyV2.markdown`. Same read-only answer |
@@ -239,6 +241,8 @@ find notes about the pilot
 find tasks containing brief
 find activities linked to Acme
 add a note: Called the buyer
+add a task: Follow up due 2026-06-15 on this deal
+brief me on this deal
 ```
 
 The "this" sentences need `context` for the open record. "this deal" means the open opportunity. Two fields on one named record are two writes. The second If-Match is chained to the first.
@@ -247,7 +251,7 @@ A named update that matches zero records is `not_found`. More than one person, c
 
 A plan can name two ambiguous records. The preview then has one group per name (`choice.groups`). Confirm sends `choices: { "0": "<id>", "1": "<id>" }`. One group still accepts `choiceId`. A missing choice writes nothing. Two field changes that share one ambiguous name are one group, and the chosen record receives every field.
 
-On a record page, and when that record is open in the side panel while the main page is a list, the command bar sends `context: { objectName, recordId }` for the open person, company, or opportunity. The side panel wins when both are present. The mock planner accepts "update this deal's stage to Proposal" and "add a note: …". The model is told to set `recordRef` to `open` and is not given the record id. The gateway loads the open record and substitutes its id before the preview is stored.
+On a record page, and when that record is open in the side panel while the main page is a list, the command bar sends `context: { objectName, recordId }` for the open person, company, or opportunity. The side panel wins when both are present. The mock planner accepts "update this deal's stage to Proposal", "add a note: …", "add a task: …", and "brief me on this deal". The model is told to set `recordRef` to `open` and is not given the record id. The gateway loads the open record and substitutes its id before the preview is stored. A read-only brief is returned as `answer.brief` with health, snapshot, highlights, and next actions; the command bar renders those sections above any timeline rows.
 
 Before a real model plans, the gateway also loads a short list of records that the member can already read (up to five recent people, companies, and opportunities). The prompt contains a handle (`p1`, `c1`, `o1`), the label, and the same detail the picker shows. It does not contain the record id. The model may set `recordRef` to that handle. The gateway replaces the handle with the id it loaded. An id the model invents is refused unless the member typed that id and the id is UUID-shaped (a UUID, or a short prefix plus a UUID, such as the mock's `company_<uuid>`). A name query is still allowed when the record is not in the list, and several matches still open the picker.
 
@@ -275,4 +279,4 @@ NX_DAEMON=false NX_ISOLATE_PLUGINS=false yarn nx database:init twenty-server
 
 Postgres and Redis must already be listening. `packages/twenty-utils/setup-dev-env.sh` starts them when Docker or local packages are available. On a host where service start is blocked, `pg_ctlcluster 16 main start` and `redis-server --daemonize yes` are enough. Copy `packages/twenty-server/.env.example` to `packages/twenty-server/.env` before the server boots. The dev sign-in form is prefilled; use Continue with Email.
 
-REST posts JSON to `/rest/people`, `/rest/companies`, `/rest/opportunities`, `/rest/notes`, and `/rest/noteTargets`. GraphQL posts to `/graphql` with the matching mutations. The member credential's Twenty workspace is the one that receives the rows. The gateway does not add its `ws_*` token to the Twenty payload.
+REST posts JSON to `/rest/people`, `/rest/companies`, `/rest/opportunities`, `/rest/notes`, `/rest/noteTargets`, `/rest/tasks`, and `/rest/taskTargets`. GraphQL posts to `/graphql` with the matching mutations. The member credential's Twenty workspace is the one that receives the rows. The gateway does not add its `ws_*` token to the Twenty payload.

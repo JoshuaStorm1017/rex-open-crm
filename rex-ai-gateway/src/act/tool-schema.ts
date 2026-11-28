@@ -146,6 +146,52 @@ function fullCatalog(): ToolSchema[] {
       },
     },
     {
+      name: 'create_task',
+      description:
+        'Add a task to one person, company, or opportunity. dueAt is YYYY-MM-DD. targetId may be a record id or $n. targetQuery names the record when the id is not known; several matches become choices.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title', 'targetObject'],
+        properties: {
+          title: stringProperty('Task title, at most 200 characters.'),
+          body: stringProperty('Optional description, at most 4000 characters.'),
+          dueAt: stringProperty('Due date, YYYY-MM-DD.'),
+          targetObject: {
+            type: 'string',
+            enum: ['person', 'company', 'opportunity'],
+          },
+          targetId: stringProperty(
+            'Record id, or $n for an earlier tool result.',
+          ),
+          targetQuery: stringProperty(
+            'Name to search when targetId is omitted.',
+          ),
+          recordRef: {
+            type: 'string',
+            description:
+              'open for the record on screen, or a visible-record handle such as p1, c1, or o1. Do not send an id.',
+          },
+        },
+      },
+    },
+    {
+      name: 'build_record_brief',
+      description:
+        'Read-only prep brief on the open record: snapshot, timeline highlights, deal health score on opportunities, and suggested next actions. Requires recordRef open.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          recordRef: {
+            type: 'string',
+            enum: ['open'],
+            description: 'Must be open on a person, company, or opportunity.',
+          },
+        },
+      },
+    },
+    {
       name: 'search_records',
       description:
         'Find people, companies, or opportunities by a case-insensitive name, email, or domain fragment. Read-only.',
@@ -360,6 +406,17 @@ function isVisible(tool: ToolSchema, audience: ToolAudience): boolean {
       return (
         audience.canCreate.has('note') && readableNames(audience).length > 0
       );
+    case 'create_task':
+      return (
+        audience.canCreate.has('task') && readableNames(audience).length > 0
+      );
+    case 'build_record_brief':
+      return (
+        readableNames(audience).length > 0 &&
+        audience.canReadTimeline.has('note') &&
+        audience.canReadTimeline.has('task') &&
+        audience.canReadTimeline.has('timelineActivity')
+      );
     case 'search_records':
       return readableNames(audience).length > 0;
     case 'search_notes':
@@ -406,7 +463,7 @@ function narrow(tool: ToolSchema, audience: ToolAudience): ToolSchema {
     return withEnum(tool, 'object', archivableNames(audience));
   }
 
-  if (tool.name === 'create_note') {
+  if (tool.name === 'create_note' || tool.name === 'create_task') {
     return withEnum(tool, 'targetObject', readableNames(audience));
   }
 

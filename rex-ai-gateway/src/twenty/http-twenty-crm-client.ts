@@ -51,6 +51,7 @@ import {
 import {
   type CreateCompanyInput,
   type CreateNoteInput,
+  type CreateTaskInput,
   type CreateOpportunityInput,
   type CreatePersonInput,
   type CreatedRecord,
@@ -60,6 +61,7 @@ import {
   type GetRecordInput,
   type ListRecentInput,
   type NoteLookupInput,
+  type TaskLookupInput,
   type SearchRecordsInput,
   type SearchTimelineInput,
   type TimelineObjectName,
@@ -100,6 +102,11 @@ const DELETE_TARGET: Record<
   noteTarget: {
     restPath: '/rest/noteTargets',
     mutationName: 'deleteNoteTarget',
+  },
+  task: { restPath: '/rest/tasks', mutationName: 'deleteTask' },
+  taskTarget: {
+    restPath: '/rest/taskTargets',
+    mutationName: 'deleteTaskTarget',
   },
 };
 
@@ -425,6 +432,28 @@ export function createHttpTwentyCrmClient(
     return readEtag(raw);
   };
 
+  const readTaskEtag = async (id: string): Promise<string> => {
+    const safeId = recordPathId(id);
+    const result =
+      style === 'rest'
+        ? await requestJson(`/rest/tasks/${safeId}`, { method: 'GET' })
+        : await requestJson('/graphql', {
+            method: 'POST',
+            body: {
+              query:
+                'query Get($id: UUID!) { task(filter: { id: { eq: $id } }) { id updatedAt title } }',
+              variables: { id: safeId },
+            },
+          });
+    const raw = readDataRecord(result.body, 'task');
+
+    if (!isRecord(raw) || typeof raw.id !== 'string') {
+      throw new CrmNotFoundError(`No task found with id ${id}.`);
+    }
+
+    return readEtag(raw);
+  };
+
   const assertDeleteEtag = async (input: DeleteRecordInput): Promise<void> => {
     const ifMatch = input.ifMatch;
 
@@ -440,6 +469,19 @@ export function createHttpTwentyCrmClient(
       if (currentEtag !== ifMatch) {
         throw new CrmPreconditionError(
           `If-Match ${ifMatch} does not match the current note version ${currentEtag}. Nothing was deleted.`,
+          currentEtag,
+        );
+      }
+
+      return;
+    }
+
+    if (input.objectName === 'task') {
+      const currentEtag = await readTaskEtag(input.id);
+
+      if (currentEtag !== ifMatch) {
+        throw new CrmPreconditionError(
+          `If-Match ${ifMatch} does not match the current task version ${currentEtag}. Nothing was deleted.`,
           currentEtag,
         );
       }
@@ -566,6 +608,38 @@ export function createHttpTwentyCrmClient(
         `If-Match ${ifMatch} did not match the archived ${input.objectName} row. Nothing was restored.`,
         ifMatch,
       );
+    }
+  };
+
+  const deleteTaskTargets = async (taskId: string): Promise<void> => {
+    let listed: unknown;
+
+    try {
+      const result =
+        style === 'rest'
+          ? await requestJson(
+              `/rest/taskTargets?filter=${encodeURIComponent(`taskId[eq]:"${taskId}"`)}&limit=50`,
+              { method: 'GET' },
+            )
+          : await requestJson('/graphql', {
+              method: 'POST',
+              body: {
+                query:
+                  'query Targets($filter: TaskTargetFilterInput) { taskTargets(filter: $filter, first: 50) { edges { node { id } } } }',
+                variables: { filter: { taskId: { eq: taskId } } },
+              },
+            });
+      listed = result.body;
+    } catch {
+      return;
+    }
+
+    for (const target of readList(listed, 'taskTargets')) {
+      if (!isRecord(target) || typeof target.id !== 'string') {
+        continue;
+      }
+
+      await deleteById('taskTarget', recordPathId(target.id));
     }
   };
 
@@ -854,6 +928,107 @@ export function createHttpTwentyCrmClient(
         label: input.title ?? 'Note',
       };
     },
+    async createTask(input: CreateTaskInput) {
+      if (!input.targetId) {
+        throw new Error('create_task is missing targetId.');
+      }
+
+      const taskPayload: Record<string, unknown> = {
+        title: input.title,
+        ...(input.body ? { bodyV2: { markdown: input.body } } : {}),
+        ...(input.dueAt ? { dueAt: input.dueAt } : {}),
+      };
+      const taskResult =
+        style === 'rest'
+          ? await requestJson('/rest/tasks', {
+              method: 'POST',
+              body: taskPayload,
+            })
+          : await requestJson('/graphql', {
+              method: 'POST',
+              body: {
+                query:
+                  'mutation Create($data: TaskCreateInput!) { createTask(data: $data) { id updatedAt } }',
+                variables: { data: taskPayload },
+              },
+            });
+      const created = readMutationRecord(taskResult.body, 'createTask');
+      const taskId = readId(created, 'createTask');
+      const targetKey =
+        input.targetObject === 'person'
+          ? 'targetPersonId'
+          : input.targetObject === 'company'
+            ? 'targetCompanyId'
+            : 'targetOpportunityId';
+      const targetPayload = { taskId, [targetKey]: input.targetId };
+
+      try {
+        if (style === 'rest') {
+          await requestJson('/rest/taskTargets', {
+            method: 'POST',
+            body: targetPayload,
+          });
+        } else {
+          await requestJson('/graphql', {
+            method: 'POST',
+            body: {
+              query:
+                'mutation Create($data: TaskTargetCreateInput!) { createTaskTarget(data: $data) { id } }',
+              variables: { data: targetPayload },
+            },
+          });
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Linking the task failed.';
+        const safeTaskId = RECORD_PATH_ID.test(taskId) ? taskId : undefined;
+
+        try {
+          if (!safeTaskId) {
+            throw new Error(
+              'Refusing to place an unsafe task id in a Twenty URL.',
+            );
+          }
+
+          if (style === 'rest') {
+            await requestJson(`/rest/tasks/${safeTaskId}?soft_delete=true`, {
+              method: 'DELETE',
+            });
+          } else {
+            await requestJson('/graphql', {
+              method: 'POST',
+              body: {
+                query:
+                  'mutation Delete($id: UUID!) { deleteTask(id: $id) { id } }',
+                variables: { id: safeTaskId },
+              },
+            });
+          }
+        } catch {
+          throw new CrmPartialWriteError(
+            `${message} The task could not be deleted.`,
+            safeTaskId ? [safeTaskId] : [],
+          );
+        }
+
+        throw error;
+      }
+
+      return {
+        id: taskId,
+        objectName: 'task',
+        workspaceId: input.workspaceId,
+        properties: {
+          title: input.title,
+          ...(input.body ? { body: input.body } : {}),
+          ...(input.dueAt ? { dueAt: input.dueAt } : {}),
+          targetObject: input.targetObject,
+          targetId: input.targetId,
+        },
+        etag: readEtag(created),
+        label: input.title,
+      };
+    },
     async listRecent(input: ListRecentInput) {
       const target = TWENTY_OBJECT_PATH[input.objectName];
       const limit = Math.min(Math.max(input.limit, 1), 5);
@@ -906,6 +1081,40 @@ export function createHttpTwentyCrmClient(
       return {
         id: raw.id,
         objectName: 'note',
+        workspaceId: input.workspaceId,
+        properties: { title },
+        etag: readEtag(raw),
+        label: title,
+      };
+    },
+    async getTask(input: TaskLookupInput) {
+      const result =
+        style === 'rest'
+          ? await requestJson(`/rest/tasks/${recordPathId(input.id)}`, {
+              method: 'GET',
+            })
+          : await requestJson('/graphql', {
+              method: 'POST',
+              body: {
+                query:
+                  'query Get($id: UUID!) { task(filter: { id: { eq: $id } }) { id updatedAt title } }',
+                variables: { id: input.id },
+              },
+            });
+      const raw = readDataRecord(result.body, 'task');
+
+      if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.length === 0) {
+        throw new CrmNotFoundError(`No task found with id ${input.id}.`);
+      }
+
+      const title =
+        typeof raw.title === 'string' && raw.title.trim()
+          ? raw.title.trim()
+          : 'Task';
+
+      return {
+        id: raw.id,
+        objectName: 'task',
         workspaceId: input.workspaceId,
         properties: { title },
         etag: readEtag(raw),
@@ -1019,11 +1228,19 @@ export function createHttpTwentyCrmClient(
           await deleteNoteTargets(id);
         }
 
+        if (input.objectName === 'task') {
+          await deleteTaskTargets(id);
+        }
+
         return;
       }
 
       if (input.objectName === 'note') {
         await deleteNoteTargets(id);
+      }
+
+      if (input.objectName === 'task') {
+        await deleteTaskTargets(id);
       }
 
       await deleteById(input.objectName, id);
@@ -1065,6 +1282,22 @@ function conditionalDeleteTarget(objectName: DeletableObjectName): {
       restPath: '/rest/noteTargets',
       manyName: 'deleteNoteTargets',
       filterType: 'NoteTargetFilterInput',
+    };
+  }
+
+  if (objectName === 'task') {
+    return {
+      restPath: '/rest/tasks',
+      manyName: 'deleteTasks',
+      filterType: 'TaskFilterInput',
+    };
+  }
+
+  if (objectName === 'taskTarget') {
+    return {
+      restPath: '/rest/taskTargets',
+      manyName: 'deleteTaskTargets',
+      filterType: 'TaskTargetFilterInput',
     };
   }
 

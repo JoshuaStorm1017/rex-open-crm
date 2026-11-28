@@ -174,8 +174,31 @@ export function createMockTwentyCrmClient(): MockTwentyCrmClient {
         },
         'note',
       );
-      remember('note', input.workspaceId, { noteId: note.id }, 'noteTarget');
+      remember('noteTarget', input.workspaceId, { noteId: note.id }, 'noteTarget');
       return note;
+    },
+    async createTask(input) {
+      if (!input.targetId) {
+        throw new Error('create_task is missing targetId.');
+      }
+
+      const properties: Record<string, string | number> = {
+        title: input.title,
+        targetObject: input.targetObject,
+        targetId: input.targetId,
+      };
+
+      if (input.body) {
+        properties.body = input.body;
+      }
+
+      if (input.dueAt) {
+        properties.dueAt = input.dueAt;
+      }
+
+      const task = remember('task', input.workspaceId, properties, 'task');
+      remember('taskTarget', input.workspaceId, { taskId: task.id }, 'taskTarget');
+      return task;
     },
     async searchRecords(input) {
       return searchStored(
@@ -243,6 +266,21 @@ export function createMockTwentyCrmClient(): MockTwentyCrmClient {
 
       if (!record) {
         throw new CrmNotFoundError(`No note found with id ${input.id}.`);
+      }
+
+      return cloneRecord(record);
+    },
+    async getTask(input) {
+      const record = created.find(
+        (candidate) =>
+          candidate.workspaceId === input.workspaceId &&
+          candidate.objectName === 'task' &&
+          candidate.id === input.id &&
+          !archived.has(candidate.id),
+      );
+
+      if (!record) {
+        throw new CrmNotFoundError(`No task found with id ${input.id}.`);
       }
 
       return cloneRecord(record);
@@ -349,7 +387,12 @@ export function createMockTwentyCrmClient(): MockTwentyCrmClient {
 
       if (removed) {
         for (let cursor = created.length - 1; cursor >= 0; cursor -= 1) {
-          if (created[cursor]?.properties.noteId === removed.id) {
+          const properties = created[cursor]?.properties;
+
+          if (
+            properties?.noteId === removed.id ||
+            properties?.taskId === removed.id
+          ) {
             created.splice(cursor, 1);
           }
         }

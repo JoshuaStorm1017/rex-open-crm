@@ -54,6 +54,20 @@ export function describeTool(
         tool: tool.name,
         summary: `Add a note to ${tool.input.targetObject} ${tool.input.targetId ?? tool.input.targetQuery ?? ''}: “${tool.input.body}”.`,
       };
+    case 'create_task': {
+      const due =
+        tool.input.dueAt !== undefined ? ` due ${tool.input.dueAt}` : '';
+
+      return {
+        tool: tool.name,
+        summary: `Add task “${tool.input.title}”${due} on ${tool.input.targetObject} ${tool.input.targetId ?? tool.input.targetQuery ?? ''}.`,
+      };
+    }
+    case 'build_record_brief':
+      return {
+        tool: tool.name,
+        summary: 'Build a prep brief on the open record.',
+      };
     case 'search_records':
       return {
         tool: tool.name,

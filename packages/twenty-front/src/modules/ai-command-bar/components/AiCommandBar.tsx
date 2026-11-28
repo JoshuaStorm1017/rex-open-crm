@@ -21,6 +21,7 @@ import {
   undoAiCommand,
   type AiAnswer,
   type AiAnswerRecord,
+  type AiBrief,
   type AiCaptureImage,
   type AiCaptureSource,
   type AiCommandOutcome,
@@ -2034,25 +2035,93 @@ const SkillList = ({
   );
 };
 
-const AnswerList = ({ answer }: { answer: AiAnswer }) => (
-  <>
-    <StyledSummary>{answer.summary}</StyledSummary>
-    {answer.records.length > 0 && (
-      <StyledList>
-        {answer.records.map((record) => (
-          <li key={`${record.objectName}-${record.id}`}>
-            {record.label}
-            {record.detail ? ` — ${record.detail}` : ''}
-          </li>
-        ))}
-      </StyledList>
-    )}
-  </>
-);
+const AnswerList = ({ answer }: { answer: AiAnswer }) => {
+  const { t } = useLingui();
+  const brief = answer.brief;
+
+  return (
+    <>
+      <StyledSummary>{answer.summary}</StyledSummary>
+      {brief && (
+        <StyledBrief>
+          <strong>{brief.headline}</strong>
+          {brief.health && (
+            <StyledHealth $tone={brief.health.label}>
+              {t`Deal health`}: {brief.health.label} ({brief.health.score}/100)
+            </StyledHealth>
+          )}
+          {brief.snapshot.length > 0 && (
+            <>
+              <StyledBriefLabel>{t`Snapshot`}</StyledBriefLabel>
+              <StyledList>
+                {brief.snapshot.map((line) => (
+                  <li key={`snap-${line}`}>{line}</li>
+                ))}
+              </StyledList>
+            </>
+          )}
+          {brief.highlights.length > 0 && (
+            <>
+              <StyledBriefLabel>{t`Timeline`}</StyledBriefLabel>
+              <StyledList>
+                {brief.highlights.map((line) => (
+                  <li key={`hi-${line}`}>{line}</li>
+                ))}
+              </StyledList>
+            </>
+          )}
+          {brief.nextActions.length > 0 && (
+            <>
+              <StyledBriefLabel>{t`Suggested next`}</StyledBriefLabel>
+              <StyledList>
+                {brief.nextActions.map((line) => (
+                  <li key={`next-${line}`}>{line}</li>
+                ))}
+              </StyledList>
+            </>
+          )}
+        </StyledBrief>
+      )}
+      {answer.records.length > 0 && (
+        <StyledList>
+          {answer.records.map((record) => (
+            <li key={`${record.objectName}-${record.id}`}>
+              {record.label}
+              {record.detail ? ` — ${record.detail}` : ''}
+            </li>
+          ))}
+        </StyledList>
+      )}
+    </>
+  );
+};
 
 const StyledNotice = styled.p`
   color: ${themeCssVariables.font.color.secondary};
   font-size: ${themeCssVariables.font.size.sm};
+  margin: 0;
+`;
+
+const StyledBrief = styled.div`
+  display: flex;
+  flex-direction: column;
+  font-size: ${themeCssVariables.font.size.sm};
+  gap: ${themeCssVariables.spacing[2]};
+  margin: ${themeCssVariables.spacing[2]} 0;
+`;
+
+const StyledBriefLabel = styled.span`
+  color: ${themeCssVariables.font.color.tertiary};
+  font-size: ${themeCssVariables.font.size.xs};
+  text-transform: uppercase;
+`;
+
+const StyledHealth = styled.p<{ $tone: string }>`
+  color: ${({ $tone }) =>
+    $tone === 'Cold'
+      ? themeCssVariables.font.color.secondary
+      : themeCssVariables.font.color.primary};
+  font-weight: ${({ $tone }) => ($tone === 'Hot' ? 600 : 400)};
   margin: 0;
 `;
 

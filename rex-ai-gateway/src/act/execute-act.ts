@@ -100,6 +100,17 @@ export async function executeAct(
       );
     }
 
+    if (
+      result.name === 'create_task' &&
+      (result.input.useOpenRecord || !result.input.targetId)
+    ) {
+      return refusal(
+        'missing_required_fields',
+        'Refusing create_task: missing required fields: targetId.',
+        { toolName: 'create_task', missingFields: ['targetId'] },
+      );
+    }
+
     if (result.name === 'update_record' && !result.input.ifMatch) {
       return refusal(
         'missing_required_fields',
@@ -383,6 +394,23 @@ function resolveTool(
     };
   }
 
+  if (tool.name === 'create_task' && tool.input.targetId) {
+    const targetId = resolveRelationId(
+      tool.input.targetId,
+      priorIds,
+      tool.name,
+    );
+
+    if (isRefusal(targetId)) {
+      return targetId;
+    }
+
+    return {
+      ...tool,
+      input: { ...tool.input, ...(targetId ? { targetId } : {}) },
+    };
+  }
+
   return tool;
 }
 
@@ -413,6 +441,18 @@ async function dispatch(
       }
 
       const record = await client.createNote({
+        ...tool.input,
+        workspaceId,
+        targetId: tool.input.targetId,
+      });
+      return { tool: tool.name, status: 'created', record };
+    }
+    case 'create_task': {
+      if (!tool.input.targetId) {
+        throw new Error('create_task is missing targetId.');
+      }
+
+      const record = await client.createTask({
         ...tool.input,
         workspaceId,
         targetId: tool.input.targetId,
@@ -577,10 +617,7 @@ function effectsFor(
   snapshot: CreatedRecord | undefined,
 ): ActEffect[] {
   if (result.status === 'created') {
-    if (
-      result.record.objectName === 'task' ||
-      result.record.objectName === 'timelineActivity'
-    ) {
+    if (result.record.objectName === 'timelineActivity') {
       return [];
     }
 

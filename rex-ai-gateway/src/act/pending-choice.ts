@@ -8,7 +8,7 @@ export type ChoiceCandidate = {
 };
 
 export type PendingChoice = {
-  kind: 'update' | 'note' | 'archive';
+  kind: 'update' | 'note' | 'task' | 'archive';
   objectName: 'person' | 'company' | 'opportunity';
   field: string;
   value: string | number;
@@ -21,7 +21,7 @@ export type PendingChoice = {
 
 export type ChoiceGroup = {
   id: string;
-  kind: 'update' | 'note' | 'archive';
+  kind: 'update' | 'note' | 'task' | 'archive';
   objectName: 'person' | 'company' | 'opportunity';
   query: string;
   updates: Array<{ field: string; value: string | number }>;
