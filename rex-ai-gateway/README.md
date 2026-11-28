@@ -97,6 +97,8 @@ Only these tools run. Anything else is refused before the client is called.
 | `create_company` | `name` | `domain` or `website`, `linkedin`, `address`, `city` |
 | `create_opportunity` | `name` | `amount`, `currencyCode` (default `USD` when amount is set), `stage` (`NEW`, `SCREENING`, `MEETING`, `PROPOSAL`, or `CUSTOMER`; default `NEW`), `companyId`, `pointOfContactId`, `closeDate` |
 | `create_note` | `body`, `targetObject` | `title`, `targetId` or `targetQuery` (`$n` may point at an earlier create or update) |
+| `create_task` | `title`, `targetObject` | `body`, `dueAt` (`YYYY-MM-DD`), `targetId` or `targetQuery`, `recordRef` (`open`) |
+| `build_record_brief` | — | `recordRef` (`open` only). Read-only prep brief with deal health on opportunities |
 | `create_task` | `title`, `targetObject` | `body`, `dueAt` (`YYYY-MM-DD`), `targetId` or `targetQuery` (`$n` may point at an earlier create or update). Same morph link as notes |
 | `build_record_brief` | `recordRef` (`open`) | Read-only prep brief: snapshot, timeline highlights, deal health on opportunities, suggested next actions. Answered in the bar with no Confirm |
 | `search_records` | `object` (`person`, `company`, or `opportunity`), `query` | `limit` (1–20, default 10) |
@@ -241,6 +243,9 @@ find notes about the pilot
 find tasks containing brief
 find activities linked to Acme
 add a note: Called the buyer
+add task: Send the contract due 2026-12-01 on this deal
+brief me on this deal
+prepare me for this person
 add a task: Follow up due 2026-06-15 on this deal
 brief me on this deal
 ```
